@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+﻿import { useState, useEffect } from 'react';
 
 // ─── Tipos ───────────────────────────────────────────────────
 export interface ServicePriceOption {
@@ -121,10 +121,10 @@ export const DEFAULT_SERVICES: ServiceData[] = [
   {
     id: 'banho-gel',
     title: 'Banho de Gel',
-    tagline: 'Camada protetora nas unhas naturais que promove fortalecimento e crescimento saudável.',
-    description: 'Camada protetora nas unhas naturais que promove fortalecimento e crescimento saudável.',
-    detail: 'A partir de R$ 130',
-    basePrice: 130,
+    tagline: 'Blindagem protetora e fortalecimento das unhas naturais. Atendimento com Ludmila Ribeiro ou Equipe Studio.',
+    description: 'Blindagem protetora e fortalecimento das unhas naturais. Atendimento com Ludmila Ribeiro ou Equipe Studio.',
+    detail: 'A partir de R$ 140',
+    basePrice: 140,
     duration: '1h30 a 2h',
     iconName: 'Sparkles',
     imageKey: 'service_icon_banho_gel',
@@ -134,15 +134,24 @@ export const DEFAULT_SERVICES: ServiceData[] = [
       'Brilho espelhado de alta durabilidade',
       'Esmaltação tradicional dura até 3x mais'
     ],
-    fullDescription: 'Uma blindagem sofisticada realizada com gel de alta aderência sobre a sua própria unha, sem qualquer prótese ou extensão. Indicada para clientes que desejam unhas naturais compridas e protegidas contra as agressões diárias, com aspecto polido e sofisticado.',
+    fullDescription: 'Blindagem sofisticada em gel sobre a lâmina natural para fortalecer, proteger contra quebras e garantir brilho espelhado. Escolha entre o atendimento exclusivo com Ludmila Ribeiro ou com a Equipe Studio.',
     pricingSections: [
       {
-        title: 'Tabela de Banho de Gel',
-        subtitle: 'Tempo médio: 1h30 a 2h',
+        title: 'Ludmila Ribeiro · Atendimento Exclusivo',
+        subtitle: 'Atendimento personalizado com a Master Nail Designer',
         items: [
-          { label: 'Aplicação inicial de blindagem', price: 'R$ 130,00' },
-          { label: 'Manutenção natural', price: 'R$ 140,00' },
-          { label: 'Aplicação com esmaltação em gel', price: 'R$ 160,00' },
+          { label: 'Natural', price: 'R$ 170,00' },
+          { label: 'Com Esmaltação em Gel', price: 'R$ 180,00' },
+          { label: 'Decoração Simples', price: 'R$ 180,00' },
+          { label: 'Decorações Trabalhadas', price: 'Sob consulta' },
+        ]
+      },
+      {
+        title: 'Equipe Studio Ludmila',
+        subtitle: 'Profissionais qualificadas pelo padrão Ludmila Ribeiro',
+        items: [
+          { label: 'Natural', price: 'R$ 140,00' },
+          { label: 'Com Esmaltação em Gel', price: 'R$ 160,00' },
         ]
       }
     ],
@@ -243,7 +252,7 @@ export const DEFAULT_SERVICES: ServiceData[] = [
 ];
 
 // ─── LocalStorage ────────────────────────────────────────────
-const STORAGE_KEY = 'studio_services_v1';
+const STORAGE_KEY = 'studio_services_v2';
 const EVENT_NAME = 'studio-services-changed';
 
 export function getServices(): ServiceData[] {
