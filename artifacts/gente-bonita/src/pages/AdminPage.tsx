@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react';
+﻿import { useState, useEffect } from 'react';
 import {
   ArrowLeft, Check, Clock3, Edit2, LogOut, Phone, Plus, Search,
   Trash2, X, MessageCircle, AlertCircle, Database, Calendar, ShieldCheck,
   CheckCircle2, RefreshCw, Image as ImageIcon, Upload, RotateCcw, Sparkles,
-  Palette, Type, Sliders, MapPin, CreditCard, Save
+  Palette, Type, Sliders, MapPin, CreditCard, Save, Layers, ChevronUp, ChevronDown,
+  Gem, Scissors, Brush, Star, Heart
 } from 'lucide-react';
 import {
   SITE_IMAGES_REGISTRY,
@@ -25,6 +26,18 @@ import {
   DEFAULT_SITE_CONTENT,
   type SiteContent,
 } from '@/lib/contentService';
+import {
+  useServices,
+  getServices,
+  saveServices,
+  saveService,
+  deleteService,
+  resetServices,
+  AVAILABLE_ICONS,
+  type ServiceData,
+  type ServicePricingSection,
+  type ServicePriceOption,
+} from '@/lib/servicesService';
 import { Link } from 'wouter';
 import {
   getBookings,
@@ -69,7 +82,18 @@ export default function AdminPage() {
   const [dateFilter, setDateFilter] = useState('');
 
   // Aba ativa: 'agenda' | 'fotos' | 'personalizacao'
-  const [activeTab, setActiveTab] = useState<'agenda' | 'fotos' | 'personalizacao'>('agenda');
+  const [activeTab, setActiveTab] = useState<'agenda' | 'cards' | 'fotos' | 'personalizacao'>('agenda');
+
+  // Estado dos Cards de Serviços
+  const dynamicServices = useServices();
+  const [servicesList, setServicesList] = useState<ServiceData[]>(getServices);
+  const [editingCard, setEditingCard] = useState<ServiceData | null>(null);
+  const [isNewCard, setIsNewCard] = useState(false);
+  const [cardMessage, setCardMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    setServicesList(getServices());
+  }, [dynamicServices]);
 
   // Estado da Galeria de Fotos
   const [photoSectionFilter, setPhotoSectionFilter] = useState<string>('todas');
@@ -118,6 +142,99 @@ export default function AdminPage() {
   function handleRemoveSlot(slot: string) {
     const updated = siteForm.bookingTimeSlots.filter((s) => s !== slot);
     setSiteForm({ ...siteForm, bookingTimeSlots: updated });
+  }
+
+  // Funções de Gerenciamento de Cards de Serviços
+  function handleStartNewCard() {
+    setIsNewCard(true);
+    setEditingCard({
+      id: 'servico_' + Date.now(),
+      title: '',
+      tagline: '',
+      description: '',
+      detail: '',
+      basePrice: 0,
+      duration: '',
+      iconName: 'Sparkles',
+      highlights: [''],
+      fullDescription: '',
+      pricingSections: [
+        {
+          title: 'Tabela de Valores',
+          subtitle: '',
+          items: [{ label: '', price: '' }]
+        }
+      ],
+      addons: [],
+      order: servicesList.length,
+    });
+  }
+
+  function handleSaveEditingCard(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingCard) return;
+    if (!editingCard.title.trim()) {
+      alert('Por favor, informe ao menos o título do card.');
+      return;
+    }
+    
+    const cleanHighlights = editingCard.highlights.map(h => h.trim()).filter(Boolean);
+    const cleanSections = editingCard.pricingSections.map(sec => ({
+      ...sec,
+      items: sec.items.filter(it => it.label.trim())
+    })).filter(sec => sec.title.trim() || sec.items.length > 0);
+    const cleanAddons = (editingCard.addons || []).filter(a => a.label.trim());
+
+    const cardToSave: ServiceData = {
+      ...editingCard,
+      description: editingCard.tagline || editingCard.description,
+      highlights: cleanHighlights,
+      pricingSections: cleanSections,
+      addons: cleanAddons,
+    };
+
+    saveService(cardToSave);
+    setServicesList(getServices());
+    setEditingCard(null);
+    setIsNewCard(false);
+    setCardMessage('Card de serviço salvo com sucesso! As alterações já estão ativas no site.');
+    setTimeout(() => setCardMessage(null), 4000);
+  }
+
+  function handleDeleteServiceCard(id: string) {
+    if (window.confirm('Tem certeza que deseja excluir este card de serviço do site?')) {
+      deleteService(id);
+      setServicesList(getServices());
+      if (editingCard?.id === id) {
+        setEditingCard(null);
+      }
+      setCardMessage('Card de serviço excluído com sucesso.');
+      setTimeout(() => setCardMessage(null), 3000);
+    }
+  }
+
+  function handleMoveCardOrder(index: number, direction: 'up' | 'down') {
+    const list = [...servicesList];
+    const targetIdx = direction === 'up' ? index - 1 : index + 1;
+    if (targetIdx < 0 || targetIdx >= list.length) return;
+    
+    const temp = list[index];
+    list[index] = list[targetIdx];
+    list[targetIdx] = temp;
+    
+    list.forEach((s, idx) => { s.order = idx; });
+    saveServices(list);
+    setServicesList(list);
+  }
+
+  function handleResetAllCards() {
+    if (window.confirm('Deseja restaurar todos os cards e valores originais do salão?')) {
+      const reset = resetServices();
+      setServicesList(reset);
+      setEditingCard(null);
+      setCardMessage('Cards restaurados para o padrão original com sucesso!');
+      setTimeout(() => setCardMessage(null), 3000);
+    }
   }
 
   async function handleFileUpload(key: SiteImageKey, file: File) {
@@ -432,6 +549,21 @@ export default function AdminPage() {
 
             <button
               type="button"
+              onClick={() => {
+                setActiveTab('cards');
+                setEditingCard(null);
+              }}
+              className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-mono text-xs uppercase tracking-wider font-semibold transition-all ${
+                activeTab === 'cards'
+                  ? 'shadow-md text-white'
+                  : 'text-gray-600 hover:text-black bg-white border border-gray-200'
+              }`}
+              style={{ background: activeTab === 'cards' ? C.gold : undefined }}
+            >
+              <Layers size={14} /> Editar Cards &amp; Serviços ({servicesList.length})
+            </button>
+            <button
+              type="button"
               onClick={() => setActiveTab('fotos')}
               className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-mono text-xs uppercase tracking-wider font-semibold transition-all ${
                 activeTab === 'fotos'
@@ -466,7 +598,40 @@ export default function AdminPage() {
               <Plus size={14} /> Cadastrar Agendamento Manual
             </button>
           )}
+
+          {activeTab === 'cards' && !editingCard && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleResetAllCards}
+                className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 font-mono text-[10px] uppercase tracking-wider border border-gray-300 text-gray-600 hover:text-black hover:bg-gray-100 transition-all"
+              >
+                <RotateCcw size={13} /> Restaurar Padrão
+              </button>
+              <button
+                type="button"
+                onClick={handleStartNewCard}
+                className="inline-flex items-center gap-1.5 rounded-full px-5 py-2 font-mono text-[10px] uppercase tracking-wider font-semibold shadow-sm transition-all text-white"
+                style={{ background: C.gold }}
+              >
+                <Plus size={14} /> + Criar Novo Card
+              </button>
+            </div>
+          )}
         </div>
+
+        {/* Feedback de sucesso de cards */}
+        {cardMessage && (
+          <div className="mb-6 flex items-center justify-between rounded-2xl p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium animate-in fade-in">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+              <span>{cardMessage}</span>
+            </div>
+            <button type="button" onClick={() => setCardMessage(null)} className="text-emerald-600 hover:text-emerald-900">
+              <X size={15} />
+            </button>
+          </div>
+        )}
 
         {/* Feedback de sucesso ao trocar fotos */}
         {photoMessage && (
@@ -779,6 +944,627 @@ export default function AdminPage() {
                   );
                 })}
               </div>
+            )}
+          </div>
+        )}
+
+        {/* ABA: GERENCIADOR DE CARDS & SERVIÇOS */}
+        {activeTab === 'cards' && (
+          <div className="space-y-8 animate-in fade-in duration-200">
+            {!editingCard ? (
+              /* LISTAGEM DOS CARDS */
+              <div className="space-y-6">
+                <div className="rounded-3xl p-6 md:p-8 shadow-sm" style={{ background: C.card, border: `1px solid ${C.borderGold}` }}>
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <Layers size={20} style={{ color: C.gold }} />
+                        <h2 className="font-serif text-xl md:text-2xl font-semibold" style={{ color: C.text }}>
+                          Gerenciador de Cards &amp; Procedimentos
+                        </h2>
+                      </div>
+                      <p className="mt-2 text-xs md:text-sm leading-relaxed max-w-2xl" style={{ color: C.textMuted }}>
+                        Edite todos os textos, descrições, tabelas de valores, variações e adicionais dos cards. 
+                        <strong> Se algum procedimento não tiver custo ou for gratuito, basta deixar o valor em branco ou sem preço.</strong>
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleStartNewCard}
+                      className="inline-flex items-center gap-2 rounded-full px-6 py-3 font-mono text-xs uppercase tracking-wider font-semibold text-white shadow-md transition-all self-start md:self-auto hover:scale-[1.02]"
+                      style={{ background: C.gold }}
+                    >
+                      <Plus size={15} /> + Criar Novo Card
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {servicesList.map((service, index) => {
+                    const totalPricingItems = service.pricingSections.reduce((acc, s) => acc + s.items.length, 0);
+                    const totalAddons = service.addons?.length || 0;
+
+                    return (
+                      <div
+                        key={service.id}
+                        className="rounded-3xl p-6 shadow-sm flex flex-col justify-between transition-all hover:shadow-md"
+                        style={{ background: C.card, border: `1px solid ${C.border}` }}
+                      >
+                        <div>
+                          {/* Cabeçalho do Card */}
+                          <div className="flex items-start justify-between gap-3 pb-3 mb-3 border-b" style={{ borderColor: C.border }}>
+                            <div className="flex items-center gap-3">
+                              <div
+                                className="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-white shadow-xs shrink-0"
+                                style={{ background: 'linear-gradient(135deg, #d8b884 0%, #ab8445 100%)' }}
+                              >
+                                {service.title.charAt(0)}
+                              </div>
+                              <div>
+                                <span className="font-mono text-[9px] uppercase tracking-wider text-gray-400">
+                                  Card #{index + 1}
+                                </span>
+                                <h3 className="font-serif text-base font-semibold leading-tight" style={{ color: C.text }}>
+                                  {service.title}
+                                </h3>
+                              </div>
+                            </div>
+
+                            {/* Botões Reordenar */}
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={index === 0}
+                                onClick={() => handleMoveCardOrder(index, 'up')}
+                                className="p-1 rounded-md text-gray-400 hover:text-black disabled:opacity-30 disabled:hover:text-gray-400"
+                                title="Mover para cima"
+                              >
+                                <ChevronUp size={16} />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={index === servicesList.length - 1}
+                                onClick={() => handleMoveCardOrder(index, 'down')}
+                                className="p-1 rounded-md text-gray-400 hover:text-black disabled:opacity-30 disabled:hover:text-gray-400"
+                                title="Mover para baixo"
+                              >
+                                <ChevronDown size={16} />
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Tagline / Descrição Curta */}
+                          <p className="text-xs text-[#6E665E] leading-relaxed line-clamp-2 mb-3">
+                            {service.tagline || service.description || 'Sem descrição cadastrada'}
+                          </p>
+
+                          {/* Detalhes de Preço e Duração */}
+                          <div className="flex flex-wrap items-center gap-2 mb-4">
+                            {service.detail ? (
+                              <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[9px] uppercase font-bold bg-[#FAF4EA] text-[#ab8445] border border-[#ab8445]/30">
+                                {service.detail}
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[9px] uppercase font-medium bg-gray-100 text-gray-500">
+                                Sem preço fixo / Gratuito
+                              </span>
+                            )}
+
+                            {service.duration && (
+                              <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[9px] uppercase font-medium bg-gray-100 text-gray-700">
+                                <Clock3 size={11} /> {service.duration}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="text-[11px] font-mono text-gray-500 space-y-1 mb-4 pb-3 border-b" style={{ borderColor: C.border }}>
+                            <p>✦ {service.pricingSections.length} seções · {totalPricingItems} variações de preço</p>
+                            <p>✦ {totalAddons} acréscimos avulsos</p>
+                          </div>
+                        </div>
+
+                        {/* Botões de Edição e Exclusão */}
+                        <div className="flex items-center justify-between gap-2 pt-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsNewCard(false);
+                              setEditingCard(JSON.parse(JSON.stringify(service)));
+                            }}
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full py-2.5 px-4 font-mono text-[10px] uppercase tracking-wider font-semibold shadow-xs text-white transition-all hover:scale-[1.01]"
+                            style={{ background: C.gold }}
+                          >
+                            <Edit2 size={13} /> Editar Card &amp; Preços
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteServiceCard(service.id)}
+                            className="rounded-full p-2.5 text-red-500 hover:text-red-700 hover:bg-red-50 border border-red-200 transition-colors"
+                            title="Excluir este card"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              /* FORMULÁRIO DE EDIÇÃO DO CARD */
+              <form onSubmit={handleSaveEditingCard} className="space-y-8">
+                {/* Topo do Formulário */}
+                <div className="rounded-3xl p-6 md:p-8 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4" style={{ background: C.card, border: `1.5px solid ${C.borderGold}` }}>
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setEditingCard(null)}
+                      className="inline-flex items-center gap-1 text-xs font-mono uppercase tracking-wider text-gray-500 hover:text-black mb-2"
+                    >
+                      <ArrowLeft size={14} /> Voltar para a lista de cards
+                    </button>
+                    <h2 className="font-serif text-2xl font-semibold" style={{ color: C.text }}>
+                      {isNewCard ? '✦ Cadastrar Novo Card de Serviço' : `✦ Editando: ${editingCard.title || 'Sem título'}`}
+                    </h2>
+                    <p className="text-xs text-[#6E665E] mt-1">
+                      Altere títulos, descrições, valores ou procedimentos. Preços não são obrigatórios e podem ser salvos vazios.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setEditingCard(null)}
+                      className="rounded-full px-5 py-2.5 font-mono text-[11px] uppercase tracking-wider border border-gray-300 text-gray-600 hover:text-black"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      className="inline-flex items-center gap-2 rounded-full px-7 py-2.5 font-mono text-[11px] uppercase tracking-wider font-semibold text-white shadow-md transition-all hover:scale-[1.02]"
+                      style={{ background: C.gold }}
+                    >
+                      <Save size={15} /> Salvar Card
+                    </button>
+                  </div>
+                </div>
+
+                {/* Bloco 1: Informações do Card Principal (Home) */}
+                <div className="rounded-3xl p-6 md:p-8 shadow-sm space-y-6" style={{ background: C.card, border: `1px solid ${C.border}` }}>
+                  <div className="flex items-center gap-2 pb-3 border-b" style={{ borderColor: C.border }}>
+                    <Layers size={18} style={{ color: C.gold }} />
+                    <h3 className="font-serif text-lg font-semibold" style={{ color: C.text }}>
+                      1. Informações do Card Principal (Exibido na Home)
+                    </h3>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                    <div className="md:col-span-2">
+                      <label className="block font-mono text-[10px] uppercase tracking-wider text-gray-500 mb-1 font-semibold">
+                        Título do Card / Serviço *
+                      </label>
+                      <input
+                        required
+                        type="text"
+                        value={editingCard.title}
+                        onChange={(e) => setEditingCard({ ...editingCard, title: e.target.value })}
+                        placeholder="Ex: Alongamento em Fibra"
+                        className="gb-field text-sm font-semibold"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block font-mono text-[10px] uppercase tracking-wider text-gray-500 mb-1 font-semibold">
+                        Ícone do Card
+                      </label>
+                      <select
+                        value={editingCard.iconName || 'Sparkles'}
+                        onChange={(e) => setEditingCard({ ...editingCard, iconName: e.target.value })}
+                        className="gb-field text-xs font-mono"
+                      >
+                        {AVAILABLE_ICONS.map((ic) => (
+                          <option key={ic} value={ic}>
+                            {ic}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="md:col-span-2">
+                      <label className="block font-mono text-[10px] uppercase tracking-wider text-gray-500 mb-1 font-semibold">
+                        Texto Curto do Card (Tagline)
+                      </label>
+                      <input
+                        type="text"
+                        value={editingCard.tagline}
+                        onChange={(e) => setEditingCard({ ...editingCard, tagline: e.target.value })}
+                        placeholder="Ex: Alongamento técnico com acabamento natural, curvatura e estrutura personalizada."
+                        className="gb-field text-xs"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block font-mono text-[10px] uppercase tracking-wider text-gray-500 mb-1 font-semibold">
+                        Badge de Preço do Card (Opcional - deixe vazio se sem cobrança)
+                      </label>
+                      <input
+                        type="text"
+                        value={editingCard.detail}
+                        onChange={(e) => setEditingCard({ ...editingCard, detail: e.target.value })}
+                        placeholder="Ex: A partir de R$ 200 (ou vazio)"
+                        className="gb-field text-xs font-mono"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block font-mono text-[10px] uppercase tracking-wider text-gray-500 mb-1 font-semibold">
+                        Duração Estimada (Opcional)
+                      </label>
+                      <input
+                        type="text"
+                        value={editingCard.duration}
+                        onChange={(e) => setEditingCard({ ...editingCard, duration: e.target.value })}
+                        placeholder="Ex: 2h a 3h"
+                        className="gb-field text-xs font-mono"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block font-mono text-[10px] uppercase tracking-wider text-gray-500 mb-1 font-semibold">
+                        Valor Numérico Base (R$ - Opcional)
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={editingCard.basePrice || 0}
+                        onChange={(e) => setEditingCard({ ...editingCard, basePrice: Number(e.target.value) || 0 })}
+                        placeholder="0"
+                        className="gb-field text-xs font-mono"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Bloco 2: Detalhes do Modal "Saiba mais" */}
+                <div className="rounded-3xl p-6 md:p-8 shadow-sm space-y-6" style={{ background: C.card, border: `1px solid ${C.border}` }}>
+                  <div className="flex items-center gap-2 pb-3 border-b" style={{ borderColor: C.border }}>
+                    <Sparkles size={18} style={{ color: C.gold }} />
+                    <h3 className="font-serif text-lg font-semibold" style={{ color: C.text }}>
+                      2. Conteúdo do Modal "Saiba mais"
+                    </h3>
+                  </div>
+
+                  <div>
+                    <label className="block font-mono text-[10px] uppercase tracking-wider text-gray-500 mb-1 font-semibold">
+                      Descrição Detalhada do Procedimento
+                    </label>
+                    <textarea
+                      rows={4}
+                      value={editingCard.fullDescription}
+                      onChange={(e) => setEditingCard({ ...editingCard, fullDescription: e.target.value })}
+                      placeholder="Explique o procedimento com riqueza de detalhes, benefícios e técnicas utilizadas..."
+                      className="gb-field text-xs"
+                    />
+                  </div>
+
+                  {/* Highlights / Diferenciais */}
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="block font-mono text-[10px] uppercase tracking-wider text-gray-500 font-semibold">
+                        Diferenciais / Destaques do Serviço (Bullets com Checkmark)
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingCard({
+                            ...editingCard,
+                            highlights: [...editingCard.highlights, '']
+                          });
+                        }}
+                        className="inline-flex items-center gap-1 font-mono text-[10px] uppercase font-bold text-[#ab8445] hover:underline"
+                      >
+                        <Plus size={12} /> Adicionar Diferencial
+                      </button>
+                    </div>
+
+                    <div className="space-y-2">
+                      {editingCard.highlights.map((h, hIdx) => (
+                        <div key={hIdx} className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={h}
+                            onChange={(e) => {
+                              const updated = [...editingCard.highlights];
+                              updated[hIdx] = e.target.value;
+                              setEditingCard({ ...editingCard, highlights: updated });
+                            }}
+                            placeholder="Ex: Filamentos de fibra ultrafina de alta pureza"
+                            className="gb-field text-xs flex-1"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const updated = editingCard.highlights.filter((_, idx) => idx !== hIdx);
+                              setEditingCard({ ...editingCard, highlights: updated });
+                            }}
+                            className="p-2 text-gray-400 hover:text-red-600 rounded-lg hover:bg-red-50"
+                            title="Remover este diferencial"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Bloco 3: Tabela de Preços & Procedimentos (Seções e Variações) */}
+                <div className="rounded-3xl p-6 md:p-8 shadow-sm space-y-6" style={{ background: C.card, border: `1px solid ${C.border}` }}>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b" style={{ borderColor: C.border }}>
+                    <div>
+                      <h3 className="font-serif text-lg font-semibold" style={{ color: C.text }}>
+                        3. Procedimentos &amp; Tabela de Valores
+                      </h3>
+                      <p className="text-xs text-[#6E665E] mt-0.5">
+                        Cadastre grupos de atendimento (ex: Atendimento Exclusivo Ludmila, Equipe, etc.). 
+                        <strong> Onde não quiser cobrar ou não tiver preço fixo, deixe o valor em branco.</strong>
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingCard({
+                          ...editingCard,
+                          pricingSections: [
+                            ...editingCard.pricingSections,
+                            {
+                              title: 'Nova Categoria de Atendimento',
+                              subtitle: '',
+                              items: [{ label: '', price: '' }]
+                            }
+                          ]
+                        });
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 font-mono text-[10px] uppercase tracking-wider font-semibold bg-[#FAF4EA] text-[#ab8445] border border-[#ab8445]/40 hover:bg-[#FAF0DF] transition-all self-start sm:self-auto"
+                    >
+                      <Plus size={13} /> + Nova Categoria de Preços
+                    </button>
+                  </div>
+
+                  <div className="space-y-6">
+                    {editingCard.pricingSections.map((sec, secIdx) => (
+                      <div
+                        key={secIdx}
+                        className="rounded-2xl p-5 border space-y-4 shadow-xs"
+                        style={{ background: C.bg, borderColor: C.border }}
+                      >
+                        {/* Cabeçalho da Seção */}
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b" style={{ borderColor: C.border }}>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1">
+                            <div>
+                              <label className="block font-mono text-[9px] uppercase tracking-wider text-gray-500 mb-1 font-semibold">
+                                Título da Categoria
+                              </label>
+                              <input
+                                type="text"
+                                value={sec.title}
+                                onChange={(e) => {
+                                  const updated = [...editingCard.pricingSections];
+                                  updated[secIdx] = { ...updated[secIdx], title: e.target.value };
+                                  setEditingCard({ ...editingCard, pricingSections: updated });
+                                }}
+                                placeholder="Ex: Ludmila Ribeiro · Atendimento Exclusivo"
+                                className="gb-field text-xs font-semibold bg-white"
+                              />
+                            </div>
+                            <div>
+                              <label className="block font-mono text-[9px] uppercase tracking-wider text-gray-500 mb-1 font-semibold">
+                                Subtítulo da Categoria (Opcional)
+                              </label>
+                              <input
+                                type="text"
+                                value={sec.subtitle || ''}
+                                onChange={(e) => {
+                                  const updated = [...editingCard.pricingSections];
+                                  updated[secIdx] = { ...updated[secIdx], subtitle: e.target.value };
+                                  setEditingCard({ ...editingCard, pricingSections: updated });
+                                }}
+                                placeholder="Ex: Duração: 2 a 3 horas · Atendimento personalizado"
+                                className="gb-field text-xs bg-white"
+                              />
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const updated = editingCard.pricingSections.filter((_, idx) => idx !== secIdx);
+                              setEditingCard({ ...editingCard, pricingSections: updated });
+                            }}
+                            className="p-2 text-red-500 hover:text-red-700 rounded-lg hover:bg-red-50 self-end sm:self-center"
+                            title="Remover esta categoria inteira"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+
+                        {/* Itens de Procedimentos da Seção */}
+                        <div className="space-y-2.5">
+                          <p className="font-mono text-[9px] uppercase tracking-wider text-gray-500 font-semibold">
+                            Procedimentos Desta Categoria (Nome e Preço Opcional):
+                          </p>
+
+                          {sec.items.map((item, itemIdx) => (
+                            <div key={itemIdx} className="flex items-center gap-2">
+                              <input
+                                type="text"
+                                value={item.label}
+                                onChange={(e) => {
+                                  const updatedSecs = [...editingCard.pricingSections];
+                                  const updatedItems = [...updatedSecs[secIdx].items];
+                                  updatedItems[itemIdx] = { ...updatedItems[itemIdx], label: e.target.value };
+                                  updatedSecs[secIdx] = { ...updatedSecs[secIdx], items: updatedItems };
+                                  setEditingCard({ ...editingCard, pricingSections: updatedSecs });
+                                }}
+                                placeholder="Nome do procedimento (ex: Aplicação natural)"
+                                className="gb-field text-xs flex-1 bg-white"
+                              />
+
+                              <input
+                                type="text"
+                                value={item.price}
+                                onChange={(e) => {
+                                  const updatedSecs = [...editingCard.pricingSections];
+                                  const updatedItems = [...updatedSecs[secIdx].items];
+                                  updatedItems[itemIdx] = { ...updatedItems[itemIdx], price: e.target.value };
+                                  updatedSecs[secIdx] = { ...updatedSecs[secIdx], items: updatedItems };
+                                  setEditingCard({ ...editingCard, pricingSections: updatedSecs });
+                                }}
+                                placeholder="Valor (ex: R$ 280,00 ou deixe vazio)"
+                                className="gb-field text-xs font-mono max-w-[200px] bg-white"
+                              />
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const updatedSecs = [...editingCard.pricingSections];
+                                  const updatedItems = updatedSecs[secIdx].items.filter((_, idx) => idx !== itemIdx);
+                                  updatedSecs[secIdx] = { ...updatedSecs[secIdx], items: updatedItems };
+                                  setEditingCard({ ...editingCard, pricingSections: updatedSecs });
+                                }}
+                                className="p-2 text-gray-400 hover:text-red-600 rounded-lg hover:bg-red-50"
+                                title="Remover este procedimento"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                          ))}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const updatedSecs = [...editingCard.pricingSections];
+                              updatedSecs[secIdx] = {
+                                ...updatedSecs[secIdx],
+                                items: [...updatedSecs[secIdx].items, { label: '', price: '' }]
+                              };
+                              setEditingCard({ ...editingCard, pricingSections: updatedSecs });
+                            }}
+                            className="inline-flex items-center gap-1 font-mono text-[10px] uppercase font-bold text-[#ab8445] hover:underline pt-1"
+                          >
+                            <Plus size={12} /> + Adicionar Procedimento nesta categoria
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Bloco 4: Acréscimos & Cuidados Avulsos (Addons) */}
+                <div className="rounded-3xl p-6 md:p-8 shadow-sm space-y-6" style={{ background: C.card, border: `1px solid ${C.border}` }}>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b" style={{ borderColor: C.border }}>
+                    <div>
+                      <h3 className="font-serif text-lg font-semibold" style={{ color: C.text }}>
+                        4. Acréscimos &amp; Cuidados Avulsos (Opcionais)
+                      </h3>
+                      <p className="text-xs text-[#6E665E] mt-0.5">
+                        Itens adicionais que as clientes podem somar ao agendamento (ex: jóias, reparos, remoções). 
+                        <strong> Preço totalmente opcional.</strong>
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const currentAddons = editingCard.addons || [];
+                        setEditingCard({
+                          ...editingCard,
+                          addons: [...currentAddons, { label: '', price: '' }]
+                        });
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 font-mono text-[10px] uppercase tracking-wider font-semibold bg-[#FAF4EA] text-[#ab8445] border border-[#ab8445]/40 hover:bg-[#FAF0DF] transition-all self-start sm:self-auto"
+                    >
+                      <Plus size={13} /> + Adicionar Acréscimo
+                    </button>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {(editingCard.addons || []).map((addon, aIdx) => (
+                      <div key={aIdx} className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={addon.label}
+                          onChange={(e) => {
+                            const updated = [...(editingCard.addons || [])];
+                            updated[aIdx] = { ...updated[aIdx], label: e.target.value };
+                            setEditingCard({ ...editingCard, addons: updated });
+                          }}
+                          placeholder="Nome do acréscimo (ex: Jóias delicadas par)"
+                          className="gb-field text-xs flex-1"
+                        />
+
+                        <input
+                          type="text"
+                          value={addon.price}
+                          onChange={(e) => {
+                            const updated = [...(editingCard.addons || [])];
+                            updated[aIdx] = { ...updated[aIdx], price: e.target.value };
+                            setEditingCard({ ...editingCard, addons: updated });
+                          }}
+                          placeholder="Valor (ex: R$ 15,00 ou deixe vazio)"
+                          className="gb-field text-xs font-mono max-w-[200px]"
+                        />
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const updated = (editingCard.addons || []).filter((_, idx) => idx !== aIdx);
+                            setEditingCard({ ...editingCard, addons: updated });
+                          }}
+                          className="p-2 text-gray-400 hover:text-red-600 rounded-lg hover:bg-red-50"
+                          title="Remover este acréscimo"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    ))}
+
+                    {(!editingCard.addons || editingCard.addons.length === 0) && (
+                      <p className="text-xs text-gray-400 italic py-2">
+                        Nenhum acréscimo cadastrado para este card.
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Rodapé Fixo de Salvar */}
+                <div className="sticky bottom-6 z-30 rounded-2xl p-4 shadow-xl flex items-center justify-between gap-4 border" style={{ background: C.card, borderColor: C.borderGold }}>
+                  <div className="flex items-center gap-2 text-xs font-medium" style={{ color: C.text }}>
+                    <CheckCircle2 size={16} style={{ color: C.gold }} />
+                    <span>Card pronto para ser salvo e publicado no site</span>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setEditingCard(null)}
+                      className="rounded-full px-5 py-2 font-mono text-[10px] uppercase tracking-wider border border-gray-300 text-gray-600 hover:text-black"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      className="inline-flex items-center gap-2 rounded-full px-7 py-2.5 font-mono text-[10px] uppercase tracking-[.14em] font-semibold text-white shadow-md transition-all hover:scale-[1.02]"
+                      style={{ background: C.gold }}
+                    >
+                      <Save size={14} /> Salvar Este Card
+                    </button>
+                  </div>
+                </div>
+              </form>
             )}
           </div>
         )}
