@@ -23,6 +23,7 @@ export interface ServiceData {
   duration: string;
   iconName: string;          // nome do ícone Lucide (Gem, Scissors, etc.)
   imageKey?: string;
+  detailImageKey?: string;
   highlights: string[];
   fullDescription: string;
   pricingSections: ServicePricingSection[];

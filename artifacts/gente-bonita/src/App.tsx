@@ -7,7 +7,7 @@ import {
   ArrowDown, ArrowLeft, ArrowUpRight, Check, ChevronRight, ChevronDown, Clock3, Plus,
   GraduationCap, Instagram, Menu, Shield, ShoppingBag, Trash2,
   Sparkles, Star, X, Gem, Scissors, Brush, Heart, MapPin, Phone,
-  Lock, Copy, CheckCircle2, Calendar, CreditCard, QrCode, AlertCircle
+  Lock, Copy, CheckCircle2, Calendar, CreditCard, QrCode, AlertCircle, Image as ImageIcon
 } from 'lucide-react';
 import NotFound from '@/pages/not-found';
 import CursosPage from '@/pages/CursosPage';
@@ -459,6 +459,41 @@ function ServiceCardVisual({ service }: { service: ServiceItem }) {
   );
 }
 
+function ServiceDetailPhotoFrame({ service }: { service: ServiceItem }) {
+  const detailKey = ((service as any).detailImageKey || `service_detail_${service.id}`) as any;
+  const customPhoto = useSiteImage(detailKey, '');
+
+  return (
+    <div
+      className="mt-5 w-full aspect-[16/9] sm:aspect-[2/1] rounded-2xl overflow-hidden flex items-center justify-center shadow-xs transition-all"
+      style={{
+        background: '#FFFFFF',
+        border: customPhoto ? '1.5px solid rgba(171, 132, 69, 0.35)' : '2px dashed #E8E1D5',
+      }}
+    >
+      {customPhoto ? (
+        <img
+          src={customPhoto}
+          alt={service.title}
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        <div className="flex flex-col items-center justify-center gap-2 p-4 text-center">
+          <div
+            className="w-12 h-12 rounded-full flex items-center justify-center"
+            style={{ background: '#FAF8F5', border: '1.5px dashed rgba(171, 132, 69, 0.45)' }}
+          >
+            <ImageIcon size={20} style={{ color: '#ab8445', opacity: 0.7 }} />
+          </div>
+          <span className="font-mono text-[10px] uppercase tracking-wider text-[#9E958A]">
+            Moldura reservada para foto do serviço
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Services({
   cartItems = [],
   onToggleItem,
@@ -642,6 +677,9 @@ function Services({
                 <Sparkles size={11} /> {activeModal.detail}
               </span>
             </div>
+
+            {/* Moldura da Foto do Serviço */}
+            <ServiceDetailPhotoFrame service={activeModal} />
 
             {/* Descrição Detalhada */}
             <div className="mt-4 space-y-3 text-sm leading-relaxed text-[#4A433B]">

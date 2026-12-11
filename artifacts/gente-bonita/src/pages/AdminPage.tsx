@@ -17,6 +17,7 @@ import {
   removeAboutGalleryImage,
   resetAboutGallery,
   type SiteImageKey,
+  type SiteImageMeta,
   type AboutGalleryItem,
 } from '@/lib/imageService';
 import {
@@ -1601,6 +1602,7 @@ export default function AdminPage() {
                   { id: 'Página Inicial (Início / Hero)', label: 'Hero (Abertura)' },
                   { id: 'Página Inicial (Seção "O Studio")', label: 'Seção O Studio' },
                   { id: 'Página de Cursos Profissionais (/cursos)', label: 'Página de Cursos' },
+                  { id: 'Galeria dos Cards (Serviços)', label: 'Galeria dos Cards (Serviços)' },
                 ].map((sec) => (
                   <button
                     key={sec.id}
@@ -1734,7 +1736,17 @@ export default function AdminPage() {
 
             {/* Grid de Fotos por Seção */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {SITE_IMAGES_REGISTRY.filter(
+              {[
+                ...SITE_IMAGES_REGISTRY,
+                ...servicesList.map((srv): SiteImageMeta => ({
+                  key: (srv.detailImageKey || `service_detail_${srv.id}`) as SiteImageKey,
+                  section: 'Galeria dos Cards (Serviços)',
+                  label: `Interior: ${srv.title}`,
+                  description: `Foto exibida na moldura interna da janela "Saiba mais" de ${srv.title}.`,
+                  defaultSrc: '',
+                  recommendedRatio: 'Horizontal / Retangular (16:9 ou 2:1)',
+                })),
+              ].filter(
                 (item) => photoSectionFilter === 'todas' || item.section === photoSectionFilter
               ).map((item) => {
                 const currentSrc = getCustomImage(item.key, item.defaultSrc);
@@ -1799,7 +1811,9 @@ export default function AdminPage() {
                               <ImageIcon size={24} style={{ color: '#ab8445' }} />
                             </div>
                             <span className="text-[11px] font-sans font-medium text-gray-500">
-                              Ícone padrão do site ativo
+                              {item.key.startsWith('service_detail_')
+                                ? 'Moldura em branco (sem foto)'
+                                : 'Ícone padrão do site ativo'}
                             </span>
                             <span className="text-[9px] font-mono text-gray-400">
                               (Clique abaixo para subir qualquer foto ou ícone)

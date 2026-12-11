@@ -16,7 +16,8 @@ export type SiteImageKey =
   | 'service_icon_banho_gel'
   | 'service_icon_manicure_pedicure'
   | 'service_icon_spa_pes'
-  | 'service_icon_argiloterapia';
+  | 'service_icon_argiloterapia'
+  | `service_detail_${string}`;
 
 export type SiteImageMeta = {
   key: SiteImageKey;
