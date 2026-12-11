@@ -42,7 +42,10 @@ create table if not exists public.site_settings (
   updated_at timestamptz not null default now()
 );
 
--- 5. Políticas de acesso (RLS)
+-- 5. Políticas de acesso (RLS) e Permissões para anon/authenticated
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on public.bookings, public.site_images, public.about_gallery, public.site_settings to anon, authenticated;
+
 alter table public.bookings enable row level security;
 alter table public.site_images enable row level security;
 alter table public.about_gallery enable row level security;

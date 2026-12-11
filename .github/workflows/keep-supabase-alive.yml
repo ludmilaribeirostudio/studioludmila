@@ -24,8 +24,7 @@ jobs:
           BASE_URL="${SUPABASE_URL%/}"
           STATUS=$(curl -sS -o /dev/null -w "%{http_code}" \
             -H "apikey: $SUPABASE_ANON_KEY" \
-            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
-            "$BASE_URL/rest/v1/")
+            "$BASE_URL/rest/v1/bookings?select=id&limit=1")
 
           echo "Supabase respondeu com HTTP $STATUS"
           if [ "$STATUS" -lt 200 ] || [ "$STATUS" -ge 400 ]; then
