@@ -433,7 +433,6 @@ function Hero() {
 }
 
 function ServiceCardVisual({ service }: { service: ServiceItem }) {
-  const customImg = useSiteImage(service.imageKey as any, '');
   const Icon = service.icon;
 
   return (
@@ -446,15 +445,7 @@ function ServiceCardVisual({ service }: { service: ServiceItem }) {
         boxShadow: '0 8px 20px rgba(0, 0, 0, 0.25), inset 0 1px 1px #FFFFFF',
       }}
     >
-      {customImg ? (
-        <img
-          src={customImg}
-          alt={service.title}
-          className="h-full w-full object-cover rounded-full"
-        />
-      ) : (
-        <Icon className="w-5 h-5 sm:w-6 sm:h-6" strokeWidth={1.8} />
-      )}
+      <Icon className="w-5 h-5 sm:w-6 sm:h-6" strokeWidth={1.8} />
     </span>
   );
 }
