@@ -1,4 +1,5 @@
 ﻿import { useState, useEffect } from 'react';
+import { getSupabaseClient, SUPABASE_CONFIG_EVENT } from './supabaseClient';
 
 // ─── Tipos ───────────────────────────────────────────────────
 export interface ServicePriceOption {
@@ -251,8 +252,9 @@ export const DEFAULT_SERVICES: ServiceData[] = [
   },
 ];
 
-// ─── LocalStorage ────────────────────────────────────────────
+// ─── LocalStorage + Supabase ──────────────────────────────────
 const STORAGE_KEY = 'studio_services_v2';
+const SETTINGS_KEY = 'services';
 const EVENT_NAME = 'studio-services-changed';
 
 export function getServices(): ServiceData[] {
@@ -266,10 +268,45 @@ export function getServices(): ServiceData[] {
   }
 }
 
+export async function syncServicesFromSupabase(): Promise<void> {
+  const client = getSupabaseClient();
+  if (!client) return;
+
+  try {
+    const { data, error } = await client
+      .from('site_settings')
+      .select('value')
+      .eq('key', SETTINGS_KEY)
+      .maybeSingle();
+
+    if (!error && Array.isArray(data?.value)) {
+      const sorted = [...(data.value as ServiceData[])].sort((a, b) => a.order - b.order);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(sorted));
+      window.dispatchEvent(new Event(EVENT_NAME));
+    }
+  } catch (err) {
+    console.warn('Erro ao sincronizar serviços com Supabase:', err);
+  }
+}
+
 export function saveServices(services: ServiceData[]): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(services));
     window.dispatchEvent(new Event(EVENT_NAME));
+
+    const client = getSupabaseClient();
+    if (client) {
+      client
+        .from('site_settings')
+        .upsert({
+          key: SETTINGS_KEY,
+          value: services,
+          updated_at: new Date().toISOString(),
+        })
+        .then(({ error }) => {
+          if (error) console.warn('Erro ao salvar serviços no Supabase:', error.message);
+        });
+    }
   } catch (err) {
     console.error('Erro ao salvar serviços:', err);
   }
@@ -297,10 +334,28 @@ export function resetServices(): ServiceData[] {
   try {
     localStorage.removeItem(STORAGE_KEY);
     window.dispatchEvent(new Event(EVENT_NAME));
+
+    const client = getSupabaseClient();
+    if (client) {
+      client
+        .from('site_settings')
+        .delete()
+        .eq('key', SETTINGS_KEY)
+        .then(({ error }) => {
+          if (error) console.warn('Erro ao resetar serviços no Supabase:', error.message);
+        });
+    }
   } catch (err) {
     console.error('Erro ao resetar serviços:', err);
   }
   return DEFAULT_SERVICES;
+}
+
+if (typeof window !== 'undefined') {
+  syncServicesFromSupabase();
+  window.addEventListener(SUPABASE_CONFIG_EVENT, () => {
+    syncServicesFromSupabase();
+  });
 }
 
 // ─── Hook reativo ────────────────────────────────────────────

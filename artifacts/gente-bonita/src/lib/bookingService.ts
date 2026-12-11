@@ -1,5 +1,20 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { getSiteContent } from './contentService';
+import {
+  getSupabaseClient,
+  getSupabaseUrl,
+  setSupabaseUrl,
+  getSupabaseAnonKey,
+  setSupabaseAnonKey,
+  SUPABASE_KEYS,
+} from './supabaseClient';
+
+export {
+  getSupabaseClient,
+  getSupabaseUrl,
+  setSupabaseUrl,
+  getSupabaseAnonKey,
+  setSupabaseAnonKey,
+  SUPABASE_KEYS,
+};
 
 export type Booking = {
   id: string;
@@ -16,39 +31,7 @@ export type Booking = {
   createdAt: string;
 };
 
-export const SUPABASE_KEYS = {
-  publishable: import.meta.env.VITE_SUPABASE_ANON_KEY || '',
-  secret: '',
-};
-
 const STORAGE_KEY = 'ludmila_studio_bookings_v1';
-const SUPABASE_URL_STORAGE_KEY = 'ludmila_supabase_url';
-
-// Instância opcional do Supabase caso a URL esteja configurada
-let supabaseInstance: SupabaseClient | null = null;
-
-export function getSupabaseUrl(): string {
-  return localStorage.getItem(SUPABASE_URL_STORAGE_KEY) || import.meta.env.VITE_SUPABASE_URL || '';
-}
-
-export function setSupabaseUrl(url: string) {
-  localStorage.setItem(SUPABASE_URL_STORAGE_KEY, url.trim());
-  supabaseInstance = null; // reset to reinitialize
-}
-
-export function getSupabaseClient(): SupabaseClient | null {
-  const url = getSupabaseUrl();
-  if (!url) return null;
-  if (!supabaseInstance) {
-    try {
-      supabaseInstance = createClient(url, SUPABASE_KEYS.publishable);
-    } catch (e) {
-      console.warn('Erro ao inicializar Supabase:', e);
-      return null;
-    }
-  }
-  return supabaseInstance;
-}
 
 // Obter agendamentos salvos (LocalStorage + Supabase sincronizados)
 export async function getBookings(): Promise<Booking[]> {

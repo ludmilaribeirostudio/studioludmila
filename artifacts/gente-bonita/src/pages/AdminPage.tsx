@@ -242,7 +242,7 @@ export default function AdminPage() {
       setUploadingKey(key);
       const isIcon = key.startsWith('service_icon_');
       const dataUrl = await processImageFile(file, { isIcon });
-      setCustomImage(key, dataUrl);
+      await setCustomImage(key, dataUrl);
       setPhotoRefresh((c) => c + 1);
       setPhotoMessage('Foto ou ícone atualizado com sucesso! A alteração já está visível no site.');
       setTimeout(() => setPhotoMessage(null), 4000);
@@ -254,9 +254,9 @@ export default function AdminPage() {
     }
   }
 
-  function handleResetImage(key: SiteImageKey) {
+  async function handleResetImage(key: SiteImageKey) {
     if (window.confirm('Deseja restaurar a foto padrão original deste local?')) {
-      removeCustomImage(key);
+      await removeCustomImage(key);
       setPhotoRefresh((c) => c + 1);
       setPhotoMessage('Foto restaurada para o padrão do salão.');
       setTimeout(() => setPhotoMessage(null), 3000);
@@ -267,7 +267,7 @@ export default function AdminPage() {
     try {
       setUploadingCarousel(true);
       const dataUrl = await processImageFile(file, { maxDimension: 1400 });
-      addAboutGalleryImage(dataUrl, newGalleryCaption || 'Foto do Studio Ludmila Ribeiro');
+      await addAboutGalleryImage(dataUrl, newGalleryCaption || 'Foto do Studio Ludmila Ribeiro');
       setNewGalleryCaption('');
       setPhotoMessage('Nova foto adicionada ao carrossel com sucesso! O carrossel já está atualizado no site.');
       setTimeout(() => setPhotoMessage(null), 4000);
@@ -279,17 +279,17 @@ export default function AdminPage() {
     }
   }
 
-  function handleRemoveGalleryImage(id: string) {
+  async function handleRemoveGalleryImage(id: string) {
     if (window.confirm('Tem certeza que deseja remover esta foto do carrossel?')) {
-      removeAboutGalleryImage(id);
+      await removeAboutGalleryImage(id);
       setPhotoMessage('Foto removida do carrossel.');
       setTimeout(() => setPhotoMessage(null), 3000);
     }
   }
 
-  function handleResetGallery() {
+  async function handleResetGallery() {
     if (window.confirm('Deseja restaurar as fotos padrão originais do carrossel?')) {
-      resetAboutGallery();
+      await resetAboutGallery();
       setPhotoMessage('Carrossel restaurado para as fotos originais.');
       setTimeout(() => setPhotoMessage(null), 3000);
     }

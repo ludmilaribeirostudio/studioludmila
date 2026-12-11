@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { getSupabaseClient, SUPABASE_CONFIG_EVENT } from './supabaseClient';
 
 export type SiteImageKey =
   | 'logo_gold'
@@ -158,6 +159,8 @@ export const SITE_IMAGES_REGISTRY: SiteImageMeta[] = [
 
 const STORAGE_PREFIX = 'studio_custom_img_';
 const GALLERY_STORAGE_KEY = 'studio_about_gallery_v1';
+const GALLERY_IDB_KEY = '__gallery_items__';
+const SUPABASE_BUCKET = 'studio-media';
 const EVENT_NAME = 'studio-images-changed';
 const GALLERY_EVENT_NAME = 'studio-gallery-changed';
 
@@ -185,55 +188,112 @@ export const DEFAULT_ABOUT_GALLERY: AboutGalleryItem[] = [
   },
 ];
 
+let galleryMemoryCache: AboutGalleryItem[] | null = null;
+
+function persistGalleryLocally(items: AboutGalleryItem[]): void {
+  galleryMemoryCache = items;
+  idbSet(GALLERY_IDB_KEY, JSON.stringify(items));
+  try {
+    localStorage.setItem(GALLERY_STORAGE_KEY, JSON.stringify(items));
+  } catch (quotaErr) {
+    console.warn('Aviso: localStorage sem espaço para galeria, mantido no IndexedDB:', quotaErr);
+  }
+  window.dispatchEvent(new CustomEvent(GALLERY_EVENT_NAME, { detail: items }));
+}
+
 export function getAboutGallery(): AboutGalleryItem[] {
+  if (galleryMemoryCache && galleryMemoryCache.length > 0) {
+    return galleryMemoryCache;
+  }
   try {
     const raw = localStorage.getItem(GALLERY_STORAGE_KEY);
     if (!raw) return DEFAULT_ABOUT_GALLERY;
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_ABOUT_GALLERY;
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      galleryMemoryCache = parsed;
+      return parsed;
+    }
+    return DEFAULT_ABOUT_GALLERY;
   } catch {
     return DEFAULT_ABOUT_GALLERY;
   }
 }
 
-export function saveAboutGallery(items: AboutGalleryItem[]): void {
+export async function saveAboutGallery(items: AboutGalleryItem[]): Promise<void> {
   try {
-    idbSet('__gallery_items__', JSON.stringify(items));
-    try {
-      localStorage.setItem(GALLERY_STORAGE_KEY, JSON.stringify(items));
-    } catch (quotaErr) {
-      console.warn('Aviso: localStorage sem espaço para galeria, mantido no IndexedDB:', quotaErr);
+    persistGalleryLocally(items);
+    const client = getSupabaseClient();
+    if (client) {
+      const rows = items.map((item, idx) => ({
+        id: item.id,
+        url: item.url,
+        caption: item.caption || '',
+        sort_order: idx,
+      }));
+      const { error } = await client.from('about_gallery').upsert(rows);
+      if (error) {
+        console.warn('Erro ao sincronizar galeria com Supabase:', error.message);
+      }
     }
-    window.dispatchEvent(new CustomEvent(GALLERY_EVENT_NAME, { detail: items }));
   } catch (e) {
     console.error('Erro ao salvar galeria:', e);
   }
 }
 
-export function addAboutGalleryImage(url: string, caption = ''): AboutGalleryItem[] {
+export async function addAboutGalleryImage(url: string, caption = ''): Promise<AboutGalleryItem[]> {
   const current = getAboutGallery();
+  const id = `gallery-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const finalCaption = caption || 'Foto do Studio Ludmila Ribeiro';
+
+  let finalUrl = url;
+  if (url.startsWith('data:')) {
+    const uploadedUrl = await uploadDataUrlToSupabase(url, `gallery/${id}`);
+    if (uploadedUrl) {
+      finalUrl = uploadedUrl;
+    }
+  }
+
   const newItem: AboutGalleryItem = {
-    id: `gallery-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    url,
-    caption: caption || 'Foto do Studio Ludmila Ribeiro',
+    id,
+    url: finalUrl,
+    caption: finalCaption,
   };
   const updated = [...current, newItem];
-  saveAboutGallery(updated);
+  await saveAboutGallery(updated);
   return updated;
 }
 
-export function removeAboutGalleryImage(id: string): AboutGalleryItem[] {
+export async function removeAboutGalleryImage(id: string): Promise<AboutGalleryItem[]> {
   const current = getAboutGallery();
   const updated = current.filter((item) => item.id !== id);
   const final = updated.length > 0 ? updated : DEFAULT_ABOUT_GALLERY;
-  saveAboutGallery(final);
+  persistGalleryLocally(final);
+
+  const client = getSupabaseClient();
+  if (client) {
+    try {
+      await client.from('about_gallery').delete().eq('id', id);
+      if (updated.length === 0) {
+        await saveAboutGallery(DEFAULT_ABOUT_GALLERY);
+      }
+    } catch (e) {
+      console.warn('Erro ao remover item da galeria no Supabase:', e);
+    }
+  }
   return final;
 }
 
-export function resetAboutGallery(): AboutGalleryItem[] {
+export async function resetAboutGallery(): Promise<AboutGalleryItem[]> {
   try {
+    galleryMemoryCache = null;
+    await idbDelete(GALLERY_IDB_KEY);
     localStorage.removeItem(GALLERY_STORAGE_KEY);
     window.dispatchEvent(new CustomEvent(GALLERY_EVENT_NAME, { detail: DEFAULT_ABOUT_GALLERY }));
+
+    const client = getSupabaseClient();
+    if (client) {
+      await client.from('about_gallery').delete().neq('id', '');
+    }
   } catch (e) {
     console.error(e);
   }
@@ -385,11 +445,143 @@ if (typeof window !== 'undefined' && window.localStorage) {
   }
 }
 
-// Sincroniza com o IndexedDB de forma assíncrona
+// Converte DataURL (base64 ou utf8) para Blob para upload no Supabase Storage
+function dataUrlToBlob(dataUrl: string): { blob: Blob; ext: string } | null {
+  try {
+    const commaIdx = dataUrl.indexOf(',');
+    if (commaIdx === -1) return null;
+    const header = dataUrl.slice(0, commaIdx);
+    const body = dataUrl.slice(commaIdx + 1);
+    const mimeMatch = header.match(/data:([^;]+)/i);
+    const mime = mimeMatch ? mimeMatch[1].toLowerCase() : 'image/jpeg';
+
+    let ext = 'jpg';
+    if (mime.includes('png')) ext = 'png';
+    else if (mime.includes('webp')) ext = 'webp';
+    else if (mime.includes('svg')) ext = 'svg';
+    else if (mime.includes('gif')) ext = 'gif';
+    else if (mime.includes('icon') || mime.includes('ico')) ext = 'ico';
+
+    if (header.includes(';base64')) {
+      const binary = atob(body);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      return { blob: new Blob([bytes], { type: mime }), ext };
+    }
+
+    const decoded = decodeURIComponent(body);
+    return { blob: new Blob([decoded], { type: mime }), ext };
+  } catch (e) {
+    console.warn('Erro ao converter DataURL para Blob:', e);
+    return null;
+  }
+}
+
+async function uploadDataUrlToSupabase(dataUrl: string, pathWithoutExt: string): Promise<string | null> {
+  const client = getSupabaseClient();
+  if (!client || !dataUrl.startsWith('data:')) return null;
+
+  const parsed = dataUrlToBlob(dataUrl);
+  if (!parsed) return null;
+
+  const fullPath = `${pathWithoutExt}-${Date.now()}.${parsed.ext}`;
+  try {
+    const { error: uploadError } = await client.storage
+      .from(SUPABASE_BUCKET)
+      .upload(fullPath, parsed.blob, {
+        upsert: true,
+        contentType: parsed.blob.type,
+        cacheControl: '3600',
+      });
+
+    if (uploadError) {
+      console.warn('Falha no upload para Supabase Storage:', uploadError.message);
+      return null;
+    }
+
+    const { data } = client.storage.from(SUPABASE_BUCKET).getPublicUrl(fullPath);
+    return data?.publicUrl || null;
+  } catch (e) {
+    console.warn('Erro inesperado no upload para Supabase Storage:', e);
+    return null;
+  }
+}
+
+export async function syncImagesFromSupabase(): Promise<void> {
+  const client = getSupabaseClient();
+  if (!client) return;
+
+  try {
+    const { data: imageRows, error: imgError } = await client
+      .from('site_images')
+      .select('key, url');
+
+    if (!imgError && Array.isArray(imageRows)) {
+      let changed = false;
+      for (const row of imageRows) {
+        if (row?.key && row?.url && memoryCache.get(row.key) !== row.url) {
+          memoryCache.set(row.key, row.url);
+          idbSet(row.key, row.url);
+          try {
+            localStorage.setItem(STORAGE_PREFIX + row.key, row.url);
+          } catch {
+            // ignore quota
+          }
+          changed = true;
+        }
+      }
+      if (changed) {
+        window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: null }));
+      }
+    }
+  } catch (e) {
+    console.warn('Erro ao sincronizar imagens do Supabase:', e);
+  }
+
+  try {
+    const { data: galleryRows, error: galError } = await client
+      .from('about_gallery')
+      .select('id, url, caption, sort_order')
+      .order('sort_order', { ascending: true });
+
+    if (!galError && Array.isArray(galleryRows) && galleryRows.length > 0) {
+      const mapped: AboutGalleryItem[] = galleryRows.map((row: any) => ({
+        id: row.id,
+        url: row.url,
+        caption: row.caption || '',
+      }));
+      persistGalleryLocally(mapped);
+    }
+  } catch (e) {
+    console.warn('Erro ao sincronizar galeria do Supabase:', e);
+  }
+}
+
+// Sincroniza com o IndexedDB de forma assíncrona (sem misturar a chave da galeria)
 if (typeof window !== 'undefined') {
   idbGetAll().then((items) => {
     let hasChanges = false;
     for (const [key, val] of Object.entries(items)) {
+      if (key === GALLERY_IDB_KEY) {
+        try {
+          const parsedGallery = JSON.parse(val);
+          if (Array.isArray(parsedGallery) && parsedGallery.length > 0) {
+            const currentLocal = localStorage.getItem(GALLERY_STORAGE_KEY);
+            if (!currentLocal) {
+              persistGalleryLocally(parsedGallery);
+            } else {
+              galleryMemoryCache = parsedGallery;
+              window.dispatchEvent(new CustomEvent(GALLERY_EVENT_NAME, { detail: parsedGallery }));
+            }
+          }
+        } catch {
+          // ignore
+        }
+        continue;
+      }
+
       if (val && !memoryCache.has(key)) {
         memoryCache.set(key, val);
         try {
@@ -400,6 +592,14 @@ if (typeof window !== 'undefined') {
         hasChanges = true;
       }
     }
+
+    // Limpa eventual lixo antigo gravado por versões anteriores
+    try {
+      localStorage.removeItem(STORAGE_PREFIX + GALLERY_IDB_KEY);
+    } catch {
+      // ignore
+    }
+
     // Também garante que tudo do localStorage esteja salvo no IndexedDB
     for (const [key, val] of memoryCache.entries()) {
       if (!items[key]) {
@@ -410,6 +610,12 @@ if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: null }));
     }
   }).catch(() => {});
+
+  // Sincroniza imagens e galeria com o Supabase ao iniciar e ao alterar configurações
+  syncImagesFromSupabase();
+  window.addEventListener(SUPABASE_CONFIG_EVENT, () => {
+    syncImagesFromSupabase();
+  });
 }
 
 // Auto-compressor inteligente para recuperar espaço caso existam fotos gigantes gravadas anteriormente
@@ -479,36 +685,65 @@ export function getCustomImage(key: SiteImageKey, defaultSrc: string): string {
   }
 }
 
-export function setCustomImage(key: SiteImageKey, dataUrl: string): void {
+function persistCustomImageLocally(key: SiteImageKey, value: string): void {
+  memoryCache.set(key, value);
+  idbSet(key, value);
   try {
-    // 1. Atualiza memória imediatamente (ultra-rápido)
-    memoryCache.set(key, dataUrl);
+    localStorage.setItem(STORAGE_PREFIX + key, value);
+  } catch (quotaErr) {
+    console.warn('LocalStorage cheio; imagem mantida em IndexedDB e memória sem perda:', quotaErr);
+  }
+  window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: { key, dataUrl: value } }));
+}
 
-    // 2. Salva no IndexedDB (alta capacidade, suporta centenas de MB)
-    idbSet(key, dataUrl);
+export async function setCustomImage(key: SiteImageKey, dataUrl: string): Promise<void> {
+  try {
+    // 1. Atualiza localmente imediatamente para resposta instantânea na tela
+    persistCustomImageLocally(key, dataUrl);
 
-    // 3. Tenta salvar no localStorage de forma segura
-    try {
-      localStorage.setItem(STORAGE_PREFIX + key, dataUrl);
-    } catch (quotaErr) {
-      console.warn('LocalStorage cheio; imagem mantida em IndexedDB e memória sem perda:', quotaErr);
+    // 2. Se Supabase estiver configurado, envia para o Storage e salva a URL pública na tabela site_images
+    const client = getSupabaseClient();
+    if (client) {
+      let finalUrl = dataUrl;
+      if (dataUrl.startsWith('data:')) {
+        const uploadedUrl = await uploadDataUrlToSupabase(dataUrl, `site/${key}`);
+        if (uploadedUrl) {
+          finalUrl = uploadedUrl;
+          // Substitui o DataURL pesado no cache local pela URL pública leve
+          persistCustomImageLocally(key, finalUrl);
+        }
+      }
+
+      const { error } = await client.from('site_images').upsert({
+        key,
+        url: finalUrl,
+        updated_at: new Date().toISOString(),
+      });
+      if (error) {
+        console.warn('Erro ao salvar imagem no Supabase:', error.message);
+      }
     }
-
-    // 4. Notifica todos os componentes na hora
-    window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: { key, dataUrl } }));
   } catch (e) {
     console.error('Erro ao definir imagem customizada:', e);
   }
 }
 
-export function removeCustomImage(key: SiteImageKey): void {
+export async function removeCustomImage(key: SiteImageKey): Promise<void> {
   try {
     memoryCache.delete(key);
-    idbDelete(key);
+    await idbDelete(key);
     if (typeof localStorage !== 'undefined') {
       localStorage.removeItem(STORAGE_PREFIX + key);
     }
     window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: { key, dataUrl: null } }));
+
+    const client = getSupabaseClient();
+    if (client) {
+      const { error } = await client.from('site_images').delete().eq('key', key);
+      if (error) {
+        console.warn('Erro ao remover imagem no Supabase:', error.message);
+      }
+    }
   } catch (e) {
     console.error('Erro ao resetar imagem:', e);
   }

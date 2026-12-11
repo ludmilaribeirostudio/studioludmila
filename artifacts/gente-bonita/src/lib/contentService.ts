@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { getSupabaseClient, SUPABASE_CONFIG_EVENT } from './supabaseClient';
 
 export type HeroShapeType = 'curva-organica' | 'onda-suave' | 'diagonal-moderna' | 'nenhum';
 
@@ -106,6 +107,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
 };
 
 const STORAGE_KEY = 'studio_site_content_v2';
+const SETTINGS_KEY = 'content';
 const EVENT_NAME = 'studio-content-changed';
 
 export function getSiteContent(): SiteContent {
@@ -119,10 +121,45 @@ export function getSiteContent(): SiteContent {
   }
 }
 
+export async function syncSiteContentFromSupabase(): Promise<void> {
+  const client = getSupabaseClient();
+  if (!client) return;
+
+  try {
+    const { data, error } = await client
+      .from('site_settings')
+      .select('value')
+      .eq('key', SETTINGS_KEY)
+      .maybeSingle();
+
+    if (!error && data?.value && typeof data.value === 'object') {
+      const merged = { ...DEFAULT_SITE_CONTENT, ...(data.value as Partial<SiteContent>) };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+      window.dispatchEvent(new Event(EVENT_NAME));
+    }
+  } catch (err) {
+    console.warn('Erro ao sincronizar conteúdo do site com Supabase:', err);
+  }
+}
+
 export function saveSiteContent(content: SiteContent): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(content));
     window.dispatchEvent(new Event(EVENT_NAME));
+
+    const client = getSupabaseClient();
+    if (client) {
+      client
+        .from('site_settings')
+        .upsert({
+          key: SETTINGS_KEY,
+          value: content,
+          updated_at: new Date().toISOString(),
+        })
+        .then(({ error }) => {
+          if (error) console.warn('Erro ao salvar conteúdo no Supabase:', error.message);
+        });
+    }
   } catch (err) {
     console.error('Erro ao salvar conteúdo do site:', err);
   }
@@ -132,10 +169,28 @@ export function resetSiteContent(): SiteContent {
   try {
     localStorage.removeItem(STORAGE_KEY);
     window.dispatchEvent(new Event(EVENT_NAME));
+
+    const client = getSupabaseClient();
+    if (client) {
+      client
+        .from('site_settings')
+        .delete()
+        .eq('key', SETTINGS_KEY)
+        .then(({ error }) => {
+          if (error) console.warn('Erro ao resetar conteúdo no Supabase:', error.message);
+        });
+    }
   } catch (err) {
     console.error('Erro ao resetar conteúdo do site:', err);
   }
   return DEFAULT_SITE_CONTENT;
+}
+
+if (typeof window !== 'undefined') {
+  syncSiteContentFromSupabase();
+  window.addEventListener(SUPABASE_CONFIG_EVENT, () => {
+    syncSiteContentFromSupabase();
+  });
 }
 
 export function useSiteContent(): SiteContent {
